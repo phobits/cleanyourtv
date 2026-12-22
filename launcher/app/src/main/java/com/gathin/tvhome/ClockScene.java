@@ -52,6 +52,8 @@ final class ClockScene {
     private boolean wallpaperShown;
     /** clock_glow false: plain black behind the clock, whether or not a picture shows. */
     private boolean glowOff;
+    /** wallpaper_true_color: decode the screensaver's picture in 32-bit colour, as Home does. */
+    private boolean trueColor;
     /** clock_wallpaper: the picture start() decodes, its darkening, and the resources to draw it with. */
     private File wallpaperFile;
     private int wallpaperShade;
@@ -149,6 +151,7 @@ final class ClockScene {
             // After a long film Home's last picture can belong to an earlier time of day.
             if (!playable().contains(wallpaperFile)) wallpaperFile = playable().get(0);
         }
+        trueColor = cfg.wallpaperTrueColor;
         wallpaperShade = (cfg.clockWallpaperDim * 255 / 100) << 24;
         wallpaperRes = ctx.getResources();
     }
@@ -156,12 +159,13 @@ final class ClockScene {
     private void loadWallpaper() {
         File file = wallpaperFile;
         int shade = wallpaperShade;
+        boolean deep = trueColor;
         Resources res = wallpaperRes;
         DisplayMetrics dm = res.getDisplayMetrics();
         int w = dm.widthPixels, h = dm.heightPixels;
         int generation = ++wallpaperGeneration;
         new Thread(() -> {
-            Bitmap bmp = decode(file, w, h);
+            Bitmap bmp = decode(file, w, h, deep);
             if (bmp == null) return;
             handler.post(() -> {
                 if (generation != wallpaperGeneration || wallpaperShown) {
@@ -179,7 +183,7 @@ final class ClockScene {
     }
 
     /** WallpaperPlayer's decode: sampled and scaled down to cover the screen, never bigger than 4K. */
-    private static Bitmap decode(File file, int screenW, int screenH) {
+    private static Bitmap decode(File file, int screenW, int screenH, boolean trueColor) {
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
@@ -196,7 +200,7 @@ final class ClockScene {
                 options.inDensity = scale[0];
                 options.inTargetDensity = scale[1];
             }
-            options.inPreferredConfig = Bitmap.Config.RGB_565;
+            options.inPreferredConfig = trueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
             // sRGB at decode time, as WallpaperPlayer: a colour-profiled photo would be converted every frame.
             options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
             return BitmapFactory.decodeFile(file.getPath(), options);
