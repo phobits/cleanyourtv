@@ -5,6 +5,10 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -46,6 +50,8 @@ final class WallpaperPlayer {
     private final int height;
     /** wallpaper_dim as an ARGB black, painted into each picture once instead of a full-screen shade view. */
     private final int dimColor;
+    /** aerial_home: darken only the top and the bottom of each picture (paintScrim). */
+    private final boolean scrim;
     /** The picture on screen, released once the next one has been drawn. */
     private Bitmap current;
     private boolean active;
@@ -72,6 +78,7 @@ final class WallpaperPlayer {
         bitmapConfig = config.wallpaperTrueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         // The dim is painted into the picture (decode), so no full-screen shade layer is drawn on every frame.
         dimColor = config.wallpaperDim > 0 ? (config.wallpaperDim * 255 / 100) << 24 : 0;
+        scrim = config.aerialHome;
         order = config.wallpaperOrder;
         preferences = context.getSharedPreferences("wallpaper_rotation", Context.MODE_PRIVATE);
         moods = config.wallpaperMoods;
@@ -152,13 +159,21 @@ final class WallpaperPlayer {
 
     /** The pictures the rotation picks from now: wallpaper_moods' group for the time of day, or the whole collection. */
     private List<File> playable() {
-        if (moods.isEmpty()) return files;
+        return moods.isEmpty() ? files : WallpaperMood.select(files, moods, mood());
+    }
+
+    /** wallpaper_moods is in its night group now. */
+    boolean night() {
+        return !moods.isEmpty() && WallpaperMood.NIGHT.equals(mood());
+    }
+
+    private String mood() {
         LocalDateTime now = LocalDateTime.now();
         if (!now.toLocalDate().equals(sunDay)) {
             sunDay = now.toLocalDate();
             sun = WallpaperMood.sun(sunDay, latitude, longitude, ZoneId.systemDefault());
         }
-        return WallpaperMood.select(files, moods, WallpaperMood.timeOfDay(now.getHour() * 60 + now.getMinute(), sun[0], sun[1]));
+        return WallpaperMood.timeOfDay(now.getHour() * 60 + now.getMinute(), sun[0], sun[1], moods.containsKey(WallpaperMood.DAY));
     }
 
     void close() {
@@ -293,6 +308,38 @@ final class WallpaperPlayer {
         if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
     }
 
+    /**
+     * Darkens the top, where the clock is, by how bright this picture is there, and the bottom behind the tiles and
+     * their names. Painted into the picture once, so it costs no layer on screen.
+     */
+    private static void paintScrim(Bitmap picture, int screenW, int screenH) {
+        // Only the part centerCrop leaves on screen counts.
+        float scale = Math.max((float) screenW / picture.getWidth(), (float) screenH / picture.getHeight());
+        int w = Math.min(picture.getWidth(), Math.round(screenW / scale)), h = Math.min(picture.getHeight(), Math.round(screenH / scale));
+        int left = (picture.getWidth() - w) / 2, over = (picture.getHeight() - h) / 2;
+        // The brightest spot behind the capsule and the clock, on a coarse grid.
+        float bright = 0f;
+        for (int y = h / 20; y < h / 8; y += Math.max(1, h / 100)) {
+            for (int x = w * 6 / 10; x < w * 96 / 100; x += Math.max(1, w / 100)) {
+                bright = Math.max(bright, Color.luminance(picture.getPixel(left + x, over + y)));
+            }
+        }
+        int top = topScrimAlpha(bright);
+        Paint paint = new Paint(Paint.DITHER_FLAG);
+        paint.setShader(new LinearGradient(0, over, 0, over + h,
+                new int[]{top << 24, top << 24, 0, 0, 0x99000000, 0xDB000000, 0xDB000000},
+                new float[]{0f, 0.13f, 0.36f, 0.48f, 0.74f, 0.90f, 1f}, Shader.TileMode.CLAMP));
+        new Canvas(picture).drawPaint(paint);
+    }
+
+    /** Alpha (0 to 255) of black over this luminance (0 to 1) that leaves white text about 6:1, at least a light veil. */
+    static int topScrimAlpha(float luminance) {
+        float target = 0.125f;   // (1 + 0.05) / (0.125 + 0.05) = 6
+        if (luminance <= target) return 0x26;
+        // Black at alpha a scales the sRGB value by 1 - a, and luminance goes roughly with its 2.2nd power.
+        return Math.max(0x26, Math.round(255 * (1f - (float) Math.pow(target / luminance, 1 / 2.2))));
+    }
+
     private Bitmap decode(File file) {
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
@@ -315,10 +362,11 @@ final class WallpaperPlayer {
             // and the GPU converts the full-screen picture on every frame: ~90% late frames on a MiTV-MOOQ1 (Mali,
             // Android 10) against 0% for the same picture without the profile.
             options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
-            options.inMutable = dimColor != 0;
+            options.inMutable = dimColor != 0 || scrim;
             Bitmap decoded = BitmapFactory.decodeFile(file.getPath(), options);
             if (decoded == null) return null;
             if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
+            if (scrim) paintScrim(decoded, width, height);
             // One copy in GPU memory instead of a software bitmap plus its texture; the decode stays off the UI
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
             Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);

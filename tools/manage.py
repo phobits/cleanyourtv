@@ -41,7 +41,7 @@ the tile never shows. The two keys the Inputs menu reads a vendor number out of 
 `input_sources` entries one at a time, since InputSources.mapped() skips an entry it cannot match to an input id,
 and `source_panel_extra` as the `"name=value"` pair openSourcePanel() sends, since a value without a name or a
 whole number before the '=' sends no extra at all. A `wallpaper_moods` object is read group by group for the same
-reason: Config.moods() walks WallpaperMood.ALL's morning, evening and night and keeps only a name
+reason: Config.moods() walks WallpaperMood.ALL's morning, day, evening and night and keeps only a name
 ThemeFiles.collectionImage() accepts, and WallpaperMood.select() answers a group holding none of the collection's
 pictures with the whole collection, so a group named anything else, an empty group, and a name this theme does not
 ship in `wallpapers/` are refused rather than written as a group that never shows. A theme's config.json is hand-edited, so one
@@ -560,14 +560,14 @@ def panel_extra_problem(text):
     return None
 
 
-# The groups of a rotating wallpaper collection: WallpaperMood.ALL, the three Config.moods() walks
+# The groups of a rotating wallpaper collection: WallpaperMood.ALL, the four Config.moods() walks
 # (`for (String mood : WallpaperMood.ALL)`), so a group named anything else - `dusk`, `Morning` - is never looked
 # at. Each name is then kept only when ThemeFiles.collectionImage() takes it, a name without a leading dot matched
 # whole by IMAGE, and WallpaperMood.select() answers a group holding none of the collection's pictures with the
 # whole collection. Every one of those is a group that never shows what the theme says it shows, with nothing on
 # the TV saying so. A shipped theme is held to both halves by tests/test_theme_wallpaper_moods.py; this is the
 # same rule for the folder set writes.
-WALLPAPER_MOODS = ("morning", "evening", "night")
+WALLPAPER_MOODS = ("morning", "day", "evening", "night")
 MOOD_PICTURE = re.compile(r"[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)", re.IGNORECASE)
 WALLPAPERS = "wallpapers"
 

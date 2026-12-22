@@ -2,6 +2,7 @@ package com.gathin.tvhome;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -72,5 +73,28 @@ public class WallpaperMoodTest {
         assertEquals(all, WallpaperMood.select(all, groups, WallpaperMood.MORNING));   // none of its pictures here
         assertEquals(all, WallpaperMood.select(all, groups, WallpaperMood.EVENING));   // no group at all
         assertEquals(all, WallpaperMood.select(all, Collections.emptyMap(), WallpaperMood.NIGHT));
+    }
+
+    @Test
+    public void aDayGroupTakesTheMiddleOfTheDay() {
+        int rise = 7 * 60 + 40, set = 16 * 60;   // a short winter day
+        assertEquals(WallpaperMood.NIGHT, WallpaperMood.timeOfDay(7 * 60, rise, set, true));
+        assertEquals(WallpaperMood.MORNING, WallpaperMood.timeOfDay(rise, rise, set, true));
+        assertEquals(WallpaperMood.MORNING, WallpaperMood.timeOfDay(9 * 60 + 59, rise, set, true));
+        assertEquals(WallpaperMood.DAY, WallpaperMood.timeOfDay(10 * 60, rise, set, true));
+        assertEquals(WallpaperMood.DAY, WallpaperMood.timeOfDay(14 * 60 + 59, rise, set, true));
+        assertEquals(WallpaperMood.EVENING, WallpaperMood.timeOfDay(15 * 60, rise, set, true));
+        assertEquals(WallpaperMood.EVENING, WallpaperMood.timeOfDay(16 * 60 + 29, rise, set, true));
+        assertEquals(WallpaperMood.NIGHT, WallpaperMood.timeOfDay(16 * 60 + 30, rise, set, true));
+        // Without the group nothing changes.
+        assertEquals(WallpaperMood.EVENING, WallpaperMood.timeOfDay(12 * 60, rise, set, false));
+    }
+
+    @Test
+    public void theTopScrimFollowsThePicture() {
+        assertEquals(0x26, WallpaperPlayer.topScrimAlpha(0f));
+        assertTrue(WallpaperPlayer.topScrimAlpha(0.9f) > WallpaperPlayer.topScrimAlpha(0.3f));
+        double left = Math.pow(1 - WallpaperPlayer.topScrimAlpha(1f) / 255.0, 2.2);
+        assertTrue(1.05 / (left + 0.05) >= 4.5);
     }
 }

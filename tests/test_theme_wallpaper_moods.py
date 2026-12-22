@@ -45,8 +45,10 @@ def mood_names():
     text = MOOD_JAVA.read_text(encoding="utf-8")
     found = re.search(r'static final String MORNING = "([a-z]+)", EVENING = "([a-z]+)", NIGHT = "([a-z]+)"', text)
     assert found, "WallpaperMood.java no longer states MORNING, EVENING and NIGHT on one line"
-    names = list(found.groups())
-    assert len(names) == 3 and all(names), names
+    day = re.search(r'static final String DAY = "([a-z]+)"', text)
+    assert day, "WallpaperMood.java no longer states DAY"
+    names = [found.group(1), day.group(1), found.group(2), found.group(3)]
+    assert len(names) == 4 and all(names), names
     return names
 
 
@@ -148,7 +150,7 @@ class ShippedThemesTest(unittest.TestCase):
 
     def test_the_rules_are_read_out_of_the_launcher(self):
         with self.subTest(part="mood names"):
-            self.assertEqual(["morning", "evening", "night"], mood_names())
+            self.assertEqual(["morning", "day", "evening", "night"], mood_names())
         with self.subTest(part="the key"):
             self.assertEqual("wallpaper_moods", moods_key())
         accepted = collection_image()
@@ -228,7 +230,7 @@ class TheReaderTest(unittest.TestCase):
                              collection_image(), "themes/dusk")
             self.assertEqual(1, len(found), found)
             self.assertIn("'dusk'", found[0])
-            self.assertIn("morning/evening/night", found[0])
+            self.assertIn("morning/day/evening/night", found[0])
 
     def test_a_group_named_in_another_case_is_named(self):
         """`Morning` is not `morning`: Config walks the constants, so the capital is a different group."""

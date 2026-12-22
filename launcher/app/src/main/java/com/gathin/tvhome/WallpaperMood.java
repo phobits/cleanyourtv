@@ -16,12 +16,16 @@ import java.util.Set;
  */
 final class WallpaperMood {
     static final String MORNING = "morning", EVENING = "evening", NIGHT = "night";
-    static final String[] ALL = {MORNING, EVENING, NIGHT};
+    /** Optional: only a collection that has this group gets a day between morning and evening. */
+    static final String DAY = "day";
+    static final String[] ALL = {MORNING, DAY, EVENING, NIGHT};
     /** Sunrise and sunset in minutes of the day, without a place (or where the sun does not rise or set that day). */
     static final int DEFAULT_SUNRISE = 7 * 60, DEFAULT_SUNSET = 18 * 60 + 30;
     private static final int NOON = 12 * 60;
     /** Evening lasts this long after sunset, while the sky still glows. */
     private static final int DUSK_MINUTES = 30;
+
+    private static final int DAY_STARTS = 10 * 60, DAY_ENDS_BEFORE_SUNSET = 60;
 
     private WallpaperMood() {
     }
@@ -31,6 +35,17 @@ final class WallpaperMood {
         if (minute >= sunrise && minute < NOON) return MORNING;
         if (minute >= NOON && minute < sunset + DUSK_MINUTES) return EVENING;
         return NIGHT;
+    }
+
+    /**
+     * The same with a "day" group in the collection: morning until 10:00 (at least an hour), day until an hour before
+     * sunset, then evening and night as above. Without that group the three older ones keep their times.
+     */
+    static String timeOfDay(int minute, int sunrise, int sunset, boolean hasDay) {
+        String mood = timeOfDay(minute, sunrise, sunset);
+        if (!hasDay || mood == NIGHT) return mood;
+        if (minute >= sunset - DAY_ENDS_BEFORE_SUNSET) return EVENING;
+        return minute < Math.max(DAY_STARTS, sunrise + 60) ? MORNING : DAY;
     }
 
     /** That day's {sunrise, sunset} at config.xml's latitude and longitude; the defaults when either is unusable. */

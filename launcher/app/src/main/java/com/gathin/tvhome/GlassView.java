@@ -29,6 +29,10 @@ public class GlassView extends View {
     /** glass_style rim or halo: no sheen and no fill, only the crisp rim (and, for halo, a lighter outer glow). */
     private boolean flat;
     private boolean halo;
+    /** aerial_home: a soft sheen and a thin edge that is brightest at the top; the tile's own shadow does the rest. */
+    private boolean lift;
+    /** setAccent gave a colour, which aerial_home then shows instead of its dark edge and white rim. */
+    private boolean accented;
 
     public GlassView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -46,6 +50,8 @@ public class GlassView extends View {
 
     /** Tints the rim and the outer glow; 0 restores the plain white glass. */
     void setAccent(int argb) {
+        accented = argb != 0;
+        if (lift) shadeRim();
         if (argb == 0) {
             glowRgb = 0xFFFFFF;
             glowAlpha = 0x30;
@@ -69,6 +75,12 @@ public class GlassView extends View {
         invalidate();
     }
 
+    void setLift() {
+        lift = true;
+        rim.setStrokeWidth(density);
+        invalidate();
+    }
+
     void setRadius(float px) {
         radius = px;
         invalidate();
@@ -79,12 +91,37 @@ public class GlassView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         fill.setShader(new LinearGradient(0, 0, 0, h, 0x3DFFFFFF, 0x12FFFFFF, Shader.TileMode.CLAMP));
         specular.setShader(new LinearGradient(0, 0, 0, h * 0.45f, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        if (lift) {
+            specular.setShader(new LinearGradient(0, 0, w * 0.12f, h * 0.55f, 0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            shadeRim();
+        }
+    }
+
+    private void shadeRim() {
+        rim.setShader(accented ? null : new LinearGradient(0, 0, 0, getHeight(), 0xB3FFFFFF, 0x40FFFFFF, Shader.TileMode.CLAMP));
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         float inset = 6f * density;   // room for the glow
         rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+
+        if (lift) {
+            // A dark edge that fades out over the inset: it parts a white tile from a bright picture.
+            int rings = 6;
+            float step = inset / rings;
+            glow.setStrokeWidth(step + 0.5f);
+            for (int i = 0; i < rings; i++) {
+                float o = step * (i + 0.5f);
+                glow.setColor(Math.round((accented ? 0xA0 : 0x50) * (1f - (float) i / rings)) << 24 | (accented ? glowRgb : 0));
+                canvas.drawRoundRect(rect.left - o, rect.top - o, rect.right + o, rect.bottom + o, radius + o, radius + o, glow);
+            }
+            canvas.drawRoundRect(rect, radius, radius, specular);
+            float half = density / 2f;
+            rect.inset(half, half);
+            canvas.drawRoundRect(rect, radius - half, radius - half, rim);
+            return;
+        }
 
         // Outer glow: thin rings across the inset, each a little fainter, so it fades out smoothly. Three wide
         // strokes left visible bands once the glow took an app's colour at a stronger alpha. The hardware layer

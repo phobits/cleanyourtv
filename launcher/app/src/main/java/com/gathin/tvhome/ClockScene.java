@@ -146,6 +146,8 @@ final class ClockScene {
             moods = cfg.wallpaperMoods;
             latitude = moods.isEmpty() ? "" : ctx.getString(R.string.latitude);
             longitude = moods.isEmpty() ? "" : ctx.getString(R.string.longitude);
+            // After a long film Home's last picture can belong to an earlier time of day.
+            if (!playable().contains(wallpaperFile)) wallpaperFile = playable().get(0);
         }
         wallpaperShade = (cfg.clockWallpaperDim * 255 / 100) << 24;
         wallpaperRes = ctx.getResources();
@@ -207,11 +209,13 @@ final class ClockScene {
     private void advanceWallpaper() {
         if (rotation == null || rotationMs <= 0 || rotation.size() < 2) return;
         shownMs += MOVE_MS;
-        if (shownMs < rotationMs) return;
+        // As on Home, a picture outside the time of day's group is replaced at once, not after the interval.
+        List<File> playable = playable();
+        if (shownMs < rotationMs && playable.contains(wallpaperFile)) return;
         shownMs = 0;
         // The same pick as Home's, so a shuffled collection stays shuffled and wallpaper_moods still
         // decides what may show at this hour.
-        File next = WallpaperRotation.pick(playable(), wallpaperFile.getName(), order, random);
+        File next = WallpaperRotation.pick(playable, wallpaperFile.getName(), order, random);
         if (next.equals(wallpaperFile)) return;   // a mood group of one
         wallpaperFile = next;
         wallpaperShown = false;
@@ -224,7 +228,7 @@ final class ClockScene {
         LocalDateTime now = LocalDateTime.now();
         int[] sun = WallpaperMood.sun(now.toLocalDate(), latitude, longitude, ZoneId.systemDefault());
         return WallpaperMood.select(rotation, moods,
-                WallpaperMood.timeOfDay(now.getHour() * 60 + now.getMinute(), sun[0], sun[1]));
+                WallpaperMood.timeOfDay(now.getHour() * 60 + now.getMinute(), sun[0], sun[1], moods.containsKey(WallpaperMood.DAY)));
     }
 
     private void moveClock() {

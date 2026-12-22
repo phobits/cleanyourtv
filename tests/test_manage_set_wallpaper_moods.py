@@ -59,8 +59,10 @@ def mood_names():
     text = MOOD_JAVA.read_text(encoding="utf-8")
     found = re.search(r'static final String MORNING = "([a-z]+)", EVENING = "([a-z]+)", NIGHT = "([a-z]+)"', text)
     assert found, "WallpaperMood.java no longer states MORNING, EVENING and NIGHT on one line"
-    names = list(found.groups())
-    assert len(names) == 3 and all(names), names
+    day = re.search(r'static final String DAY = "([a-z]+)"', text)
+    assert day, "WallpaperMood.java no longer states DAY"
+    names = [found.group(1), day.group(1), found.group(2), found.group(3)]
+    assert len(names) == 4 and all(names), names
     return names
 
 
@@ -128,7 +130,7 @@ class SetTest(unittest.TestCase):
 
     def test_refuses_a_group_the_launcher_does_not_read(self):
         # The reproduction: this shape was written on f63a1ebc and Config.moods() never looked at the group.
-        self.refused('{"noon": ["01.jpg"]}', "noon", "morning, evening or night", "never looks at it")
+        self.refused('{"noon": ["01.jpg"]}', "noon", "morning, day, evening or night", "never looks at it")
 
     def test_refuses_a_group_named_in_another_case(self):
         # WallpaperMood.ALL holds lowercase names and optJSONArray() is exact, so `Morning` is a different group.
